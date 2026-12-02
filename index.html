@@ -1,1 +1,585 @@
-EDMTracker
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDMTracker: Event-based Dense 3D Tracking of Any Point with Global State-space Mixing</title>
+<meta name="description" content="EDMTracker is the first event-based framework for dense 3D point tracking across entire sequences. WACV 2027.">
+<meta property="og:title" content="EDMTracker — event-based dense 3D tracking of any point">
+<meta property="og:description" content="Mamba-style state-space tracking for dense 3D point tracking from event cameras. WACV 2027, Orlando.">
+<meta property="og:image" content="static/images/teaser.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;0,600;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --twilight: #3A72C2;
+    --twilight-deep: #285CA9;
+    --dusk: #A0AFD8;
+    --lavender: #C3BDD3;
+    --peach: #EBCFBE;
+    --apricot: #F6C9A4;
+    --ember: #E08A6A;
+    --crimson: #B8264A;
+    --navy: #1E2A44;
+    --ink-soft: #4A5568;
+    --page: #FFFFFF;
+    --band: #F4F6FB;
+    --rule: #DCE2EE;
+    --ours: #FDEBDD;
+    --text: 46rem;
+    --wide: 72rem;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: "Fira Sans", system-ui, sans-serif;
+    font-size: 1.125rem;
+    line-height: 1.62;
+    color: var(--navy);
+    background: var(--page);
+    -webkit-font-smoothing: antialiased;
+  }
+  img { max-width: 100%; height: auto; display: block; }
+  a { color: var(--twilight-deep); text-underline-offset: 0.18em; }
+  a:hover { color: var(--crimson); }
+  :focus-visible { outline: 3px solid var(--ember); outline-offset: 3px; border-radius: 4px; }
+
+  /* ---------------- hero: the twilight sky ---------------- */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    color: var(--navy);
+    background: linear-gradient(180deg,
+      #285CA9 0%, #3371C1 18%, #5A87CE 36%, #90A0CF 52%,
+      #C3BDD3 64%, #EBCFBE 76%, #F6C9A4 87%, #F0A97F 100%);
+    padding: 1.5rem 1.25rem 7.5rem;
+  }
+  .hero::after {             /* horizon stripes, as under the WACV sun */
+    content: "";
+    position: absolute; left: 0; right: 0; bottom: 0; height: 4.2rem;
+    background:
+      linear-gradient(#fff,#fff) 0 0.6rem / 100% 2px no-repeat,
+      linear-gradient(#fff,#fff) 0 1.6rem / 100% 3px no-repeat,
+      linear-gradient(#fff,#fff) 0 2.6rem / 100% 4px no-repeat,
+      linear-gradient(#fff,#fff) 0 3.5rem / 100% 5px no-repeat;
+    opacity: 0.5;
+    pointer-events: none;
+  }
+  #events { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .hero-inner { position: relative; max-width: var(--wide); margin: 0 auto; text-align: center; }
+  .logos {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 1rem; margin-bottom: clamp(2rem, 6vw, 4.5rem);
+  }
+  .logos img { height: clamp(2.2rem, 5vw, 3.4rem); width: auto; }
+  .logos img.wacv { height: clamp(3.1rem, 7.2vw, 5rem); }   /* its artwork has more empty margin */
+  h1 { margin: 0; font-weight: 500; }
+  h1 .wordmark { width: min(46rem, 94%); margin: 0 auto 1.4rem; }
+  h1 .subtitle {
+    display: block;
+    font-size: clamp(1.45rem, 3.2vw, 2.35rem);
+    line-height: 1.22;
+    letter-spacing: -0.01em;
+    max-width: 30ch;
+    margin: 0 auto;
+    color: #0E1626;
+  }
+  .authors { margin: 1.8rem 0 0.2rem; font-size: clamp(1.1rem, 2vw, 1.3rem); font-weight: 600; }
+  .authors span + span { margin-left: 1.6rem; }
+  .affil { margin: 0; color: #2E3A55; }
+  .venue { margin: 0.25rem 0 0; color: #2E3A55; }
+  .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.7rem; margin-top: 2rem; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    padding: 0.62rem 1.15rem;
+    border-radius: 999px;
+    background: var(--navy);
+    color: #fff;
+    font-weight: 500;
+    font-size: 1rem;
+    text-decoration: none;
+    transition: background-color .15s ease;
+  }
+  .btn:hover { background: var(--crimson); color: #fff; }
+  .btn svg { width: 1.05em; height: 1.05em; fill: currentColor; }
+  .btn.pending { background: rgba(255,255,255,0.42); color: rgba(30,42,68,0.78); cursor: default; }
+  .btn.pending:hover { background: rgba(255,255,255,0.42); color: rgba(30,42,68,0.78); }
+  .btn.pending small { font-size: 0.78rem; opacity: 0.85; }
+
+  /* ---------------- teaser lifted into the horizon ---------------- */
+  .teaser { position: relative; max-width: var(--wide); margin: -5.5rem auto 0; padding: 0 1.25rem; }
+  .teaser figure { margin: 0; background: #fff; padding: 0.9rem; border-radius: 10px; box-shadow: 0 18px 50px -24px rgba(30,42,68,.45); }
+  .clip + .clip { margin-top: 0.7rem; }
+  .clip video { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; background: #0b0f1a; border-radius: 6px; }
+  .clip-label { margin: 0.35rem 0 0; font-size: 0.92rem; font-weight: 600; color: var(--navy); }
+  .teaser figcaption { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; max-width: none; margin-top: 0.9rem; }
+  .play-toggle {
+    flex: none;
+    font: 500 0.9rem "Fira Sans", sans-serif;
+    background: var(--band); color: var(--navy);
+    border: 1px solid var(--rule); border-radius: 999px;
+    padding: 0.38rem 0.95rem; cursor: pointer;
+  }
+  .play-toggle:hover { background: var(--apricot); }
+
+  /* ---------------- sections ---------------- */
+  main section { padding: 4.2rem 1.25rem; }
+  main section.band { background: var(--band); }
+  .col { max-width: var(--text); margin: 0 auto; }
+  .wide { max-width: var(--wide); margin: 0 auto; }
+  h2 {
+    font-size: clamp(1.6rem, 3vw, 2.05rem);
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    margin: 0 0 1.2rem;
+  }
+  h2::before {                /* falling horizon stripes: the project's mark */
+    content: "";
+    display: block;
+    width: 5.5rem; height: 1.15rem;
+    margin-bottom: 0.9rem;
+    background:
+      linear-gradient(90deg, var(--twilight), var(--apricot) 70%, var(--ember)) 0 0 / 100% 5px no-repeat,
+      linear-gradient(var(--apricot), var(--apricot)) 0 9px / 60% 3px no-repeat,
+      linear-gradient(var(--peach), var(--peach)) 0 15px / 28% 2px no-repeat;
+  }
+  h3 { font-size: 1.22rem; font-weight: 600; margin: 0 0 0.4rem; color: var(--twilight-deep); }
+  p { margin: 0 0 1.05rem; }
+  .lede { font-size: 1.22rem; line-height: 1.58; }
+  figure { margin: 2.2rem 0; }
+  figcaption { font-size: 0.95rem; line-height: 1.5; color: var(--ink-soft); margin-top: 0.75rem; max-width: var(--text); }
+  .wide figcaption { margin-left: auto; margin-right: auto; text-align: center; }
+  .figure-white { background: #fff; padding: 1rem; border-radius: 8px; }
+
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; max-width: var(--wide); margin: 2.4rem auto; }
+  .three p { font-size: 1.02rem; margin: 0; }
+  .mono-math { font-family: "Fira Sans", sans-serif; font-style: italic; white-space: nowrap; }
+
+  .callout {
+    border-left: 5px solid var(--ember);
+    background: var(--ours);
+    padding: 1.1rem 1.3rem;
+    border-radius: 0 8px 8px 0;
+    margin: 2rem 0;
+  }
+  .callout table { margin: 0.4rem 0 0; }
+  .callout td, .callout tr:last-child td { padding: 0.2rem 1.5rem 0.2rem 0; border: 0; text-align: left; }
+  .callout tr:last-child td { font-weight: 600; }
+
+  /* dataset pipeline */
+  .pipeline { display: flex; align-items: stretch; gap: 0; margin: 1.8rem 0 1.4rem; }
+  .stage { flex: 1; background: #fff; border: 1px solid var(--rule); border-radius: 8px; padding: 0.9rem 1rem; text-align: center; }
+  .stage strong { display: block; font-size: 1.05rem; }
+  .stage span { font-size: 0.95rem; color: var(--ink-soft); }
+  .arrow { align-self: center; width: 2.4rem; height: 0.9rem; flex: none; position: relative; }
+  .arrow::before { content: ""; position: absolute; left: 0.35rem; right: 0.6rem; top: 50%; height: 3px; margin-top: -1.5px; background: var(--ember); }
+  .arrow::after { content: ""; position: absolute; right: 0.3rem; top: 50%; margin-top: -0.4rem; border: 0.4rem solid transparent; border-left: 0.55rem solid var(--ember); border-right: 0; }
+  .facts { display: flex; gap: 2.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+  .facts div { font-size: 1rem; color: var(--ink-soft); }
+  .facts b { display: block; font-size: 1.9rem; line-height: 1.1; color: var(--crimson); font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* tables */
+  .table-wrap { overflow-x: auto; margin: 0.6rem 0 2.4rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 1rem; font-variant-numeric: tabular-nums; }
+  caption { text-align: left; font-weight: 600; font-size: 1.08rem; padding-bottom: 0.55rem; color: var(--navy); }
+  caption small { font-weight: 400; color: var(--ink-soft); }
+  th, td { padding: 0.5rem 0.7rem; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  thead th { font-weight: 600; border-bottom: 2px solid var(--navy); color: var(--navy); }
+  tbody tr:last-child td { border-bottom: 2px solid var(--navy); }
+  tr.ours td { background: var(--ours); font-weight: 600; }
+  tr.ours td:first-child { padding-left: 0.6rem; }
+  td.best { color: var(--crimson); font-weight: 800; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 2.2rem; }
+  .note { font-size: 0.92rem; color: var(--ink-soft); margin-top: -1.6rem; margin-bottom: 2.4rem; }
+
+  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; max-width: var(--wide); margin: 3rem auto; }
+  .gallery figure { margin: 0; }
+  .gallery figcaption { text-align: left; }
+
+  /* bibtex */
+  .bib { position: relative; }
+  pre {
+    margin: 0; overflow-x: auto;
+    background: var(--navy); color: #E8ECF6;
+    padding: 1.3rem 1.4rem; border-radius: 8px;
+    font-size: 0.92rem; line-height: 1.55;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  .copy {
+    position: absolute; top: 0.75rem; right: 0.75rem;
+    font: 500 0.88rem "Fira Sans", sans-serif;
+    background: #fff; color: var(--navy);
+    border: 0; border-radius: 999px; padding: 0.38rem 0.9rem; cursor: pointer;
+  }
+  .copy:hover { background: var(--apricot); }
+
+  footer { padding: 2.6rem 1.25rem 3rem; text-align: center; font-size: 0.95rem; color: var(--ink-soft); border-top: 1px solid var(--rule); }
+  footer p { margin: 0.25rem 0; }
+
+  @media (max-width: 860px) {
+    .three, .pair, .gallery { grid-template-columns: 1fr; }
+    .pipeline { flex-direction: column; }
+    .arrow { transform: rotate(90deg); margin: 0.2rem auto; }
+    .authors span { display: block; }
+    .authors span + span { margin-left: 0; }
+    .teaser { margin-top: -4rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="events" aria-hidden="true"></canvas>
+  <div class="hero-inner">
+    <div class="logos">
+      <a href="https://www.surrey.ac.uk/" aria-label="University of Surrey"><img src="static/images/surrey-logo.svg" alt="University of Surrey"></a>
+      <a href="https://wacv.thecvf.com/" aria-label="WACV 2027"><img class="wacv" src="static/images/wacv-logo.svg" alt="WACV 2027, January 4–8, Orlando, Florida"></a>
+    </div>
+
+    <h1>
+      <img class="wordmark" src="static/images/edm-wordmark.svg" alt="EDMTracker" width="1600" height="230">
+      <span class="subtitle">Event-based Dense 3D Tracking of Any Point with Global State-space Mixing</span>
+    </h1>
+
+    <p class="authors"><span>Dipon Kumar Ghosh</span><span>Simon Hadfield</span></p>
+    <p class="affil">University of Surrey, Guildford, UK</p>
+    <p class="venue">WACV 2027, Orlando, Florida</p>
+
+    <nav class="links" aria-label="Project links">
+      <!-- TODO: put the arXiv link in the Paper button (and the repo link in Code), then remove class="pending" and the "soon" label -->
+      <a class="btn pending" href="#" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8.5 12h7v1.5h-7V12zm0 3h7v1.5h-7V15zm0 3h5v1.5h-5V18z"/></svg>
+        Paper <small>soon</small></a>
+      <a class="btn pending" href="#" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.2-.4-1.3.1-2.7 0 0 .8-.3 2.7 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.4.2 2.5.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>
+        Code <small>soon</small></a>
+      <a class="btn" href="static/EDMTracker_WACV2027_poster.pdf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3V5zm2 2v10h14V7H5zm2 2h4v6H7V9zm6 0h4v1.5h-4V9zm0 3h4v1.5h-4V12z"/></svg>
+        Poster</a>
+      <a class="btn" href="#bibtex">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h4v4H8.5c0 1.7.8 2.6 2.5 3v2c-3-.4-4-2.4-4-5V7zm7 0h4v4h-2.5c0 1.7.8 2.6 2.5 3v2c-3-.4-4-2.4-4-5V7z"/></svg>
+        BibTeX</a>
+    </nav>
+  </div>
+</header>
+
+<div class="teaser">
+  <figure>
+    <div class="clip">
+      <video src="static/videos/dsec.mp4" poster="static/videos/dsec_poster.jpg" width="1536" height="384"
+             autoplay muted loop playsinline preload="auto"
+             aria-label="DSEC driving sequence: RGB reference, ETAP tracks and EDMTracker tracks side by side"></video>
+      <p class="clip-label">DSEC, daytime driving</p>
+    </div>
+    <div class="clip">
+      <video src="static/videos/eds.mp4" poster="static/videos/eds_poster.jpg" width="1536" height="384"
+             autoplay muted loop playsinline preload="auto"
+             aria-label="EDS low-light sequence: RGB reference, ETAP tracks and EDMTracker tracks side by side"></video>
+      <p class="clip-label">EDS, low light</p>
+    </div>
+    <figcaption>
+      <span>Real event recordings the model never saw in training. Left to right: RGB reference, ETAP, EDMTracker, on identical events and queries.</span>
+      <button class="play-toggle" type="button" id="toggle-clips" aria-pressed="false">Pause videos</button>
+    </figcaption>
+  </figure>
+</div>
+
+<main>
+  <section id="abstract">
+    <div class="col">
+      <h2>Abstract</h2>
+      <p class="lede">Despite recent progress in tracking any point, extending to dense 3D motion tracking remains challenging, particularly over long sequences. Recent event-based methods address difficult illumination and fast motion, but remain restricted to sparse 2D tracking.</p>
+      <p>We introduce EDMTracker, the first event-based framework for dense 3D point tracking across entire sequences with a monocular depth prior. It pairs the fine temporal resolution and broad dynamic range of event sensing with global context to handle fast motion and sparse, asynchronous events. Our key contribution is a novel state-space tracking architecture that replaces costly attention-based temporal refinement with Mamba-style sequence modeling, together with a coordinate-projected global mixer for spatial communication.</p>
+      <p>To support this we provide a new data generation pipeline and broad dataset, which allows EDMTracker to generalize without fine-tuning across a wide range of prior benchmarks, while improving average Jaccard by 10% over the frame-based baseline and 4.5% over the event-based counterpart.</p>
+    </div>
+  </section>
+
+  <section id="method" class="band">
+    <div class="col">
+      <h2>How it works</h2>
+      <p>EDMTracker takes an event stream and depth maps from any off-the-shelf monocular estimator, and predicts an occlusion-aware 3D trajectory for every pixel: image position, depth and visibility over the whole sequence. Tracks are refined iteratively at reduced resolution, then upsampled to full resolution.</p>
+    </div>
+    <figure class="wide">
+      <img class="figure-white" src="static/images/pipeline.png" width="2200" height="518"
+           alt="EDMTracker pipeline: event and depth encoders, iterative update core with a temporal state-space model, grid projection and a global spatial state-space model, then upsampling to dense 3D tracks.">
+      <figcaption>Pipeline overview. The update core alternates a temporal state-space model with a global spatial mixer before dense upsampling.</figcaption>
+    </figure>
+
+    <div class="three">
+      <div>
+        <h3>Temporal state-space model</h3>
+        <p>Each track's features over the window are processed by a selective state-space model, carrying motion and appearance through time at a cost that grows linearly with sequence length, which suits sparse, motion-triggered events.</p>
+      </div>
+      <div>
+        <h3>Global spatial mixer</h3>
+        <p>Sparse query, dense-grid and virtual memory tokens are splatted into one shared grid by their current image coordinates, so tracks exchange information through a Mamba mixer instead of all-pairs attention.</p>
+      </div>
+      <div>
+        <h3>Hybrid scanning</h3>
+        <p>The grid is scanned row by row and column by column to propagate local motion evidence, then along a Hilbert curve to link distant regions that move with the same object or camera.</p>
+      </div>
+    </div>
+
+    <figure class="wide">
+      <img class="figure-white" src="static/images/grid.png" width="2200" height="730"
+           alt="Sparse, dense and virtual track tokens projected into a shared spatial grid, then traversed by row-column and Hilbert-curve scans.">
+      <figcaption>Grid formation for global state-space mixing. Tokens keep their spatial layout in a shared grid, which the mixer traverses in row–column order and then along a Hilbert curve.</figcaption>
+    </figure>
+
+    <div class="col">
+      <div class="callout">
+        <strong>Cost of spatial communication</strong>
+        <table>
+          <tr><td>Spatial self-attention</td><td><span class="mono-math">O(TN²)</span></td></tr>
+          <tr><td>Grid state-space mixing (ours)</td><td><span class="mono-math">O(TN + TM)</span></td></tr>
+        </table>
+        <p style="margin:0.6rem 0 0;font-size:0.98rem">Here <i>N</i> is the number of tracks, <i>T</i> the window length and <i>M</i> the number of grid cells, which is fixed regardless of how many points are tracked.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="data">
+    <div class="col">
+      <h2>EventKubric3D training data</h2>
+      <p>No existing dataset pairs events with dense 3D trajectory labels, so we built one. Falling rigid objects over diverse backgrounds are rendered with depth, upsampled in time and converted to events, with dense 3D labels for pixels from the first, middle and final frames.</p>
+      <div class="pipeline" role="list" aria-label="Data generation pipeline">
+        <div class="stage" role="listitem"><strong>Kubric</strong><span>RGB-D scene rendering</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="stage" role="listitem"><strong>FILM</strong><span>frame upsampling</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="stage" role="listitem"><strong>ESIM</strong><span>event simulation</span></div>
+      </div>
+      <div class="facts">
+        <div><b>5,632</b>training sequences</div>
+        <div><b>143</b>test sequences</div>
+        <div><b>1</b>model, evaluated zero-shot on every other benchmark</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="results" class="band">
+    <div class="col">
+      <h2>Results</h2>
+
+      <div class="table-wrap">
+        <table>
+          <caption>Dense 3D tracking on EventKubric3D</caption>
+          <thead><tr><th>Method</th><th>AJ ↑</th><th>APD<sub>3D</sub> ↑</th><th>OA ↑</th><th>Time (min) ↓</th></tr></thead>
+          <tbody>
+            <tr><td>E2VID + SpatialTracker</td><td>36.2</td><td>43.6</td><td>89.5</td><td>9.0</td></tr>
+            <tr><td>E2VID + DELTA</td><td>76.1</td><td>81.7</td><td>89.9</td><td>0.5</td></tr>
+            <tr><td>E2VID + CoTracker3</td><td>76.7</td><td>83.5</td><td>90.2</td><td>–</td></tr>
+            <tr><td>E2VID + DELTAv2</td><td>78.4</td><td>86.7</td><td>92.4</td><td>0.35</td></tr>
+            <tr><td>E-DELTA</td><td>79.7</td><td>85.1</td><td>94.5</td><td>0.5</td></tr>
+            <tr class="ours"><td>EDMTracker (ours)</td><td class="best">83.5</td><td class="best">88.6</td><td class="best">96.5</td><td class="best">0.21</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <caption>Real event data: EVIMO2</caption>
+          <thead><tr><th>Method</th><th>Input</th><th>AJ ↑</th><th>δ<sup>x</sup><sub>avg</sub> ↑</th><th>OA ↑</th></tr></thead>
+          <tbody>
+            <tr><td>DELTAv2</td><td>RGB</td><td>50.9</td><td>63.5</td><td>72.2</td></tr>
+            <tr><td>E2VID + DELTAv2</td><td>Events</td><td>58.3</td><td>68.3</td><td>89.1</td></tr>
+            <tr><td>ETAP</td><td>Events</td><td>66.1</td><td>78.9</td><td>89.5</td></tr>
+            <tr><td>TAPFormer-E</td><td>Events</td><td>68.5</td><td>76.3</td><td>90.0</td></tr>
+            <tr class="ours"><td>EDMTracker, zero-shot</td><td>Events</td><td>70.2</td><td>80.1</td><td>92.5</td></tr>
+            <tr class="ours"><td>EDMTracker, fine-tuned</td><td>Events</td><td class="best">84.3</td><td class="best">85.9</td><td class="best">96.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <caption>Sparse tracking, zero-shot <small>(AJ ↑)</small></caption>
+          <thead><tr><th>Method</th><th>TAP-Vid Kinetics</th><th>TAP-Vid DAVIS</th><th>TAP-Vid RGB-Stacking</th><th>TAPVid3D avg.</th></tr></thead>
+          <tbody>
+            <tr><td>CoTracker + E2VID</td><td>42.2</td><td>45.6</td><td>58.1</td><td>8.7</td></tr>
+            <tr><td>SpatialTracker + E2VID</td><td>46.7</td><td>58.1</td><td>55.5</td><td>9.3</td></tr>
+            <tr><td>DELTA + E2VID</td><td>46.1</td><td>58.2</td><td>71.3</td><td>11.7</td></tr>
+            <tr><td>E-DELTA</td><td>48.5</td><td>61.2</td><td>68.4</td><td>11.5</td></tr>
+            <tr class="ours"><td>EDMTracker (ours)</td><td class="best">52.7</td><td class="best">62.5</td><td class="best">76.2</td><td class="best">13.0</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style="margin-top:0.4rem">Ablations on EventKubric3D</h3>
+      <div class="pair">
+        <div class="table-wrap">
+          <table>
+            <caption>Scan order</caption>
+            <thead><tr><th>Scan</th><th>AJ ↑</th><th>APD<sub>3D</sub> ↑</th><th>OA ↑</th></tr></thead>
+            <tbody>
+              <tr><td>Row</td><td>68.5</td><td>72.0</td><td>84.1</td></tr>
+              <tr><td>Column</td><td>66.2</td><td>71.7</td><td>83.3</td></tr>
+              <tr><td>Row–column</td><td>78.4</td><td>80.7</td><td>89.1</td></tr>
+              <tr><td>Hilbert</td><td>80.5</td><td>84.4</td><td>94.0</td></tr>
+              <tr class="ours"><td>Hybrid (ours)</td><td class="best">83.5</td><td class="best">88.6</td><td class="best">96.5</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption>Global mixer</caption>
+            <thead><tr><th>Mixer</th><th>AJ ↑</th><th>APD<sub>3D</sub> ↑</th><th>OA ↑</th></tr></thead>
+            <tbody>
+              <tr><td>Conv1D</td><td>67.0</td><td>75.1</td><td>85.7</td></tr>
+              <tr><td>RNN</td><td>71.4</td><td>75.0</td><td>92.0</td></tr>
+              <tr><td>Self-attention</td><td>78.7</td><td>80.0</td><td>92.3</td></tr>
+              <tr class="ours"><td>Mamba (ours)</td><td class="best">83.5</td><td class="best">88.6</td><td class="best">96.5</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="note">AJ: average Jaccard. APD<sub>3D</sub>: average percentage of points within 3D distance thresholds. OA: occlusion accuracy. Time: minutes to track a full sequence densely.</p>
+    </div>
+  </section>
+
+  <section id="visuals">
+    <div class="col">
+      <h2>Visual results</h2>
+      <p>Dense 3D tracks on TAPVid3D, then real event recordings the model never saw during training, where EDMTracker produces dense, coherent tracks on the same input that leaves ETAP sparse.</p>
+    </div>
+    <figure class="wide">
+      <img src="static/images/dense3d.jpg" width="2000" height="1198" loading="lazy"
+           alt="Dense 3D tracking visualizations on TAPVid3D comparing baselines with EDMTracker, with zoomed red boxes.">
+      <figcaption>Dense 3D tracking on TAPVid3D. Zoomed regions show EDMTracker staying closest to the ground truth.</figcaption>
+    </figure>
+    <div class="gallery">
+      <figure>
+        <img src="static/images/dsec.jpg" width="1800" height="980" loading="lazy"
+             alt="Driving scene from DSEC: RGB reference, ETAP tracks and EDMTracker tracks side by side.">
+        <figcaption>DSEC driving (zurich_city_00_b). Left to right: RGB reference, ETAP, EDMTracker, on identical events and queries.</figcaption>
+      </figure>
+      <figure>
+        <img src="static/images/eds.jpg" width="1800" height="980" loading="lazy"
+             alt="Low-light scene from EDS: RGB reference, ETAP tracks and EDMTracker tracks side by side.">
+        <figcaption>EDS low light (00_peanuts_dark). Left to right: RGB reference, ETAP, EDMTracker, on identical events and queries.</figcaption>
+      </figure>
+    </div>
+    <figure class="col">
+      <img src="static/images/tapvid2d.jpg" width="1400" height="1343" loading="lazy"
+           alt="2D point tracking visualizations on TAP-Vid comparing baselines with EDMTracker.">
+      <figcaption>2D tracking on TAP-Vid.</figcaption>
+    </figure>
+  </section>
+
+  <section id="bibtex" class="band">
+    <div class="col">
+      <h2>Citation</h2>
+      <div class="bib">
+        <button class="copy" type="button" id="copy-bib">Copy</button>
+<pre id="bib-text">@inproceedings{ghosh2027edmtracker,
+  title     = {EDMTracker: Event-based Dense 3D Tracking of Any Point
+               with Global State-space Mixing},
+  author    = {Ghosh, Dipon Kumar and Hadfield, Simon},
+  booktitle = {Proceedings of the IEEE/CVF Winter Conference on
+               Applications of Computer Vision (WACV)},
+  year      = {2027}
+}</pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Supported by the Engineering and Physical Sciences Research Council (EPSRC), part of UKRI, grant UKRI560.</p>
+  <p>Contact: <a href="mailto:d.ghosh@surrey.ac.uk">d.ghosh@surrey.ac.uk</a>, <a href="mailto:s.hadfield@surrey.ac.uk">s.hadfield@surrey.ac.uk</a></p>
+</footer>
+
+<script>
+/* Event pixels firing in the twilight sky: each "event" appears and fades,
+   positive events warm, negative events cool, denser near the top of the sky. */
+(function () {
+  const canvas = document.getElementById('events');
+  const ctx = canvas.getContext('2d');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, dpr = 1, events = [];
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = canvas.clientWidth; H = canvas.clientHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function spawn() {
+    const y = Math.pow(Math.random(), 1.7) * H * 0.78;   // more events high in the sky
+    return {
+      x: Math.random() * W, y: y,
+      s: 2 + Math.random() * 3,
+      pos: Math.random() < 0.55,
+      life: 0, max: 50 + Math.random() * 90
+    };
+  }
+  function draw(e, a) {
+    ctx.fillStyle = e.pos ? 'rgba(255,255,255,' + a + ')' : 'rgba(255,214,170,' + a + ')';
+    ctx.fillRect(e.x, e.y, e.s, e.s);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  if (reduce) {                       // a still field of events, no motion
+    for (let i = 0; i < 220; i++) { const e = spawn(); draw(e, 0.25 + Math.random() * 0.4); }
+    return;
+  }
+  const target = () => Math.round(Math.min(260, W * H / 5200));
+  function frame() {
+    ctx.clearRect(0, 0, W, H);
+    while (events.length < target()) { const e = spawn(); e.life = Math.random() * e.max; events.push(e); }
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      e.life++;
+      const t = e.life / e.max;
+      if (t >= 1) { events[i] = spawn(); continue; }
+      const a = (t < 0.12 ? t / 0.12 : 1 - (t - 0.12) / 0.88) * 0.7;   // fire fast, fade slowly
+      draw(e, a);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* Copy BibTeX */
+document.getElementById('copy-bib').addEventListener('click', function () {
+  const btn = this;
+  const text = document.getElementById('bib-text').textContent;
+  const done = () => { btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1800); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, () => { btn.textContent = 'Select and copy'; });
+  } else {
+    const r = document.createRange(); r.selectNodeContents(document.getElementById('bib-text'));
+    const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C';
+  }
+});
+
+/* Teaser videos: one control for both; respect reduced motion */
+(function () {
+  const vids = [...document.querySelectorAll('.clip video')];
+  const btn = document.getElementById('toggle-clips');
+  const set = (playing) => {
+    vids.forEach(v => playing ? v.play().catch(() => {}) : v.pause());
+    btn.textContent = playing ? 'Pause videos' : 'Play videos';
+    btn.setAttribute('aria-pressed', String(!playing));
+  };
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    vids.forEach(v => { v.removeAttribute('autoplay'); v.pause(); });
+    set(false);
+  }
+  btn.addEventListener('click', () => set(vids.some(v => v.paused)));
+})();
+
+/* Pending links do nothing until real URLs are added */
+document.querySelectorAll('.btn.pending').forEach(a => a.addEventListener('click', e => e.preventDefault()));
+</script>
+</body>
+</html>
